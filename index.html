@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#00d4ff">
+<title>AquaSmart AI</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3144/3144541.png">
+<style>
+/* ── RESET & BASE ── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --cyan:#00d4ff; --ca:rgba(0,212,255,.12);
+  --green:#00ff87; --ga:rgba(0,255,135,.1);
+  --red:#ff3b3b;   --ra:rgba(255,59,59,.1);
+  --orange:#ff6b35;--oa:rgba(255,107,53,.1);
+  --purple:#bf5fff;--pa:rgba(191,95,255,.1);
+  --b1:#1c1c1c; --b2:#2c2c2c;
+  --muted:#888; --dim:#333;
+  --font:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;
+  --mono:'Courier New',monospace;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bot:env(safe-area-inset-bottom,0px);
+}
+body{ background:#000; color:#fff; font-family:var(--font); overflow-x:hidden; min-height:100vh; }
+
+/* ── UI COMPONENTS ── */
+.screen{ display:none; flex-direction:column; min-height:100vh; padding-bottom:100px; }
+.screen.active{ display:flex; }
+.loader{ position:fixed; inset:0; z-index:999; background:#000; display:none; align-items:center; justify-content:center; flex-direction:column; gap:18px; }
+.loader.on{ display:flex; }
+.ring{ width:34px; height:34px; border-radius:50%; border:2px solid #1a1a1a; border-top-color:var(--cyan); animation:spin .8s linear infinite; }
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* (Styles condensés pour la démo, garde ton CSS complet ici) */
+.step-wrap{ padding: calc(60px + var(--safe-top)) 24px 30px; }
+.f{ margin-bottom:24px; }
+.f-lbl{ font-family:var(--mono); font-size:10px; color:var(--muted); text-transform:uppercase; margin-bottom:8px; display:block; }
+input, select{ width:100%; background:transparent; border:none; border-bottom:1px solid var(--b2); color:#fff; font-size:18px; padding:10px 0; outline:none; }
+.btn{ width:100%; padding:16px; border-radius:12px; font-weight:700; border:none; cursor:pointer; margin-top:10px; }
+.btn-cyan{ background:var(--cyan); color:#000; }
+.btn-ghost{ background:transparent; border:1px solid var(--b2); color:#fff; }
+
+/* Dashboard Specifics */
+.hero{ padding: 24px; border-bottom:1px solid var(--b1); }
+.h-num{ font-size:64px; font-weight:700; color:var(--cyan); }
+.stats{ padding: 0 24px; margin-top:20px; }
+.geo-box{ background: #0a0a0a; border: 1px solid var(--b1); padding: 15px; border-radius:12px; }
+#offline-indicator{ position:fixed; top:0; left:0; right:0; background:var(--orange); color:#000; font-size:10px; text-align:center; padding:4px; display:none; z-index:1001; }
+
+.bnav { position:fixed; bottom:0; left:0; right:0; background:#000; border-top:1px solid var(--b1); padding-bottom:var(--safe-bot); display:none; }
+.ni { display:flex; justify-content:space-around; padding:12px 0; }
+.n { opacity:0.3; text-align:center; font-size:10px; }
+.n.on { opacity:1; color:var(--cyan); }
+</style>
+</head>
+<body>
+
+<div id="offline-indicator">MODE HORS LIGNE</div>
+
+<div class="loader" id="ldr">
+  <div class="ring"></div>
+  <div class="ring-lbl">Analyse IA...</div>
+</div>
+
+<div class="screen active" id="ss1">
+  <div class="step-wrap">
+    <div class="f"><label class="f-lbl">Nom du bassin</label><input type="text" id="pName" placeholder="Ma Piscine"></div>
+    <div class="f">
+      <label class="f-lbl">Dimensions (L x l x P)</label>
+      <div style="display:flex; gap:10px;">
+        <input type="number" id="pL" value="8">
+        <input type="number" id="pW" value="4">
+        <input type="number" id="pD" value="1.5">
+      </div>
+    </div>
+    <button class="btn btn-cyan" onclick="goStep('ss4')">Continuer</button>
+  </div>
+</div>
+
+<div class="screen" id="ss4">
+  <div class="step-wrap">
+    <div class="f">
+      <label class="f-lbl">Localisation</label>
+      <select id="cityPick" onchange="document.getElementById('lbtn').disabled=false">
+        <option value="">Choisir...</option>
+        <option value="48.8|2.3|Paris">Paris</option>
+        <option value="43.3|5.4|Marseille">Marseille</option>
+        <option value="43.6|1.4|Toulouse">Toulouse</option>
+      </select>
+    </div>
+    <button class="btn btn-cyan" id="lbtn" disabled onclick="launch()">Lancer AquaSmart</button>
+  </div>
+</div>
+
+<div class="screen" id="screen-home">
+  <div class="hero">
+    <div class="f-lbl">Filtration conseillée</div>
+    <div class="h-num"><span id="resH">--</span><small style="font-size:20px">h</small></div>
+    <div id="resSub" style="color:var(--muted); font-size:13px">Calcul...</div>
+  </div>
+
+  <div class="stats">
+    <div class="geo-box">
+      <div class="f-lbl">Analyse Chimie</div>
+      <div style="display:flex; gap:10px; margin-bottom:10px;">
+        <input type="number" id="iPH" step="0.1" placeholder="pH">
+        <input type="number" id="iCL" step="0.1" placeholder="Cl">
+      </div>
+      <button class="btn btn-ghost" onclick="analyze()">Analyser l'eau</button>
+      <div id="chemRes" style="margin-top:10px; font-size:12px; line-height:1.4"></div>
+    </div>
+  </div>
+</div>
+
+<nav class="bnav" id="mainNav">
+  <div class="ni">
+    <div class="n on">🏠<br>HOME</div>
+    <div class="n" onclick="location.reload()">↻<br>REFRESH</div>
+  </div>
+</nav>
+
+<script>
+let poolData = { lat:0, lon:0, city:"" };
+
+function goStep(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+async function launch(){
+  document.getElementById('ldr').classList.add('on');
+  const sel = document.getElementById('cityPick').value.split('|');
+  poolData.lat = sel[0]; poolData.lon = sel[1]; poolData.city = sel[2];
+  
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${poolData.lat}&longitude=${poolData.lon}&current_weather=true`);
+    const data = await res.json();
+    const temp = data.current_weather.temperature;
+    
+    let hours = temp / 2;
+    if(temp > 28) hours = temp * 0.8;
+    if(temp < 12) hours = 2; // Antigel
+
+    document.getElementById('resH').innerText = Math.round(hours);
+    document.getElementById('resSub').innerText = `Basé sur ${temp}°C à ${poolData.city}`;
+    
+    setTimeout(() => {
+      document.getElementById('ldr').classList.remove('on');
+      goStep('screen-home');
+      document.getElementById('mainNav').style.display = 'block';
+    }, 800);
+  } catch(e) { 
+    alert("Erreur météo"); 
+    document.getElementById('ldr').classList.remove('on');
+  }
+}
+
+function analyze(){
+  const ph = parseFloat(document.getElementById('iPH').value);
+  const vol = parseFloat(document.getElementById('pL').value) * parseFloat(document.getElementById('pW').value) * parseFloat(document.getElementById('pD').value);
+  let msg = "";
+  if(ph > 7.4) msg = `⚠️ pH haut. Ajoutez ${Math.round(vol * 10 * (ph-7.2))}g de pH Moins.`;
+  else if(ph < 7.0) msg = `⚠️ pH bas. Ajoutez ${Math.round(vol * 10 * (7.2-ph))}g de pH Plus.`;
+  else msg = "✅ Équilibre parfait.";
+  document.getElementById('chemRes').innerText = msg;
+}
+
+// Service Worker Registration
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+// Offline handle
+window.addEventListener('offline', () => document.getElementById('offline-indicator').style.display='block');
+window.addEventListener('online', () => document.getElementById('offline-indicator').style.display='none');
+</script>
+</body>
+</html>
